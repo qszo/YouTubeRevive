@@ -1,14 +1,6 @@
-// Tweak.x – YouTubeRevive for ARMv6 / iOS 3.x
-// Goal: Make the stock YouTube.app (iOS 3.1.3) actually play videos and show channels
-// by rewriting dead API calls and injecting progressive 360p streams.
-//
-// Approach (inspired by TubeRepair / TubeFixer, improved for 2026):
-// 1. Support a custom backend / translation server (TubeRepair style) – most reliable.
-// 2. Attempt direct progressive stream resolution when possible.
-// 3. Hook URL construction / connection creation so the old app talks to living endpoints.
-//
-// IMPORTANT: After class-dumping the real YouTube binary you must replace the
-// placeholder hooks with the exact classes/methods the app uses.
+// Tweak.x – YouTubeRevive for ARMv6 / iOS 3.x (pure ARC)
+// Rewrites dead YouTube API calls and injects progressive 360p streams.
+// Inspired by TubeRepair / TubeFixer, updated for 2026.
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -20,15 +12,13 @@
 
 #define PREFS_PATH @"/var/mobile/Library/Preferences/com.legacy.youtuberevive.plist"
 
-// Default translation backend (TubeRepair-style).
-// Change this or override via the plist.
 static NSString *kDefaultBackend = @"https://tuberepair.uptimetrackers.com";
 
 static NSDictionary *YRPrefs(void) {
     static NSDictionary *prefs = nil;
     if (!prefs) {
-        prefs = [[NSDictionary alloc] initWithContentsOfFile:PREFS_PATH];
-        if (!prefs) prefs = [[NSDictionary alloc] init];
+        prefs = [NSDictionary dictionaryWithContentsOfFile:PREFS_PATH];
+        if (!prefs) prefs = [NSDictionary dictionary];
     }
     return prefs;
 }
@@ -41,12 +31,6 @@ static NSString *YRBackendBase(void) {
     return kDefaultBackend;
 }
 
-static BOOL YRUseDirectProgressive(void) {
-    id val = [YRPrefs() objectForKey:@"PreferDirectProgressive"];
-    if (val) return [val boolValue];
-    return YES;
-}
-
 // ─────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────
@@ -56,11 +40,9 @@ static NSString *YRExtractVideoID(NSString *urlOrID) {
     if ([urlOrID length] == 11 && [urlOrID rangeOfString:@"/"].location == NSNotFound) {
         return urlOrID;
     }
-    // Simple patterns – NSRegularExpression exists on iOS 3.2+; for pure 3.1 we fall back to string search
     NSRange r = [urlOrID rangeOfString:@"v="];
     if (r.location != NSNotFound && r.location + 13 <= [urlOrID length]) {
-        NSString *cand = [urlOrID substringWithRange:NSMakeRange(r.location + 2, 11)];
-        return cand;
+        return [urlOrID substringWithRange:NSMakeRange(r.location + 2, 11)];
     }
     r = [urlOrID rangeOfString:@"youtu.be/"];
     if (r.location != NSNotFound && r.location + 20 <= [urlOrID length]) {
@@ -89,52 +71,46 @@ static NSData *YRSimpleGET(NSString *urlString, NSError **outError) {
     return data;
 }
 
-// Resolve progressive 360p (itag 18) URL for a video ID.
-// Prefers a TubeRepair-style backend (reliable). Direct path is a clear extension point.
 static NSString *YRResolveProgressiveURL(NSString *videoID) {
     if (!videoID || [videoID length] != 11) return nil;
 
     NSString *backend = YRBackendBase();
-    if (backend) {
-        // Common patterns used by TubeRepair-style servers
-        NSArray *paths = [NSArray arrayWithObjects:
-            [NSString stringWithFormat:@"%@/getvideo/%@", backend, videoID],
-            [NSString stringWithFormat:@"%@/api/getvideo?id=%@", backend, videoID],
-            [NSString stringWithFormat:@"%@/watch?v=%@", backend, videoID],
-            nil];
+    if (!backend) return nil;
 
-        for (NSString *tryURL in paths) {
-            NSError *err = nil;
-            NSData *data = YRSimpleGET(tryURL, &err);
-            if (data && [data length] > 20) {
-                NSString *body = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-                if ([body hasPrefix:@"http"]) {
-                    NSArray *lines = [body componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
-                    if ([lines count] > 0 && [[lines objectAtIndex:0] hasPrefix:@"http"]) {
-                        NSString *result = [[lines objectAtIndex:0] retain];
-                        [body release];
-                        NSLog(@"[YouTubeRevive] Backend progressive for %@: %@", videoID, result);
-                        return [result autorelease];
-                    }
+    NSArray *paths = [NSArray arrayWithObjects:
+        [NSString stringWithFormat:@"%@/getvideo/%@", backend, videoID],
+        [NSString stringWithFormat:@"%@/api/getvideo?id=%@", backend, videoID],
+        [NSString stringWithFormat:@"%@/watch?v=%@", backend, videoID]
+    ];
+
+    for (NSString *tryURL in paths) {
+        NSError *err = nil;
+        NSData *data = YRSimpleGET(tryURL, &err);
+        if (data && [data length] > 20) {
+            NSString *body = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            if ([body hasPrefix:@"http"]) {
+                NSArray *lines = [body componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
+                if ([lines count] > 0 && [[lines objectAtIndex:0] hasPrefix:@"http"]) {
+                    NSString *result = [lines objectAtIndex:0];
+                    NSLog(@"[YouTubeRevive] Backend progressive for %@: %@", videoID, result);
+                    return result;
                 }
-                // Crude JSON "url" extraction (no NSJSONSerialization dependency)
-                NSRange r = [body rangeOfString:@"\"url\":\"http"];
-                if (r.location != NSNotFound) {
-                    NSString *sub = [body substringFromIndex:r.location + 7];
-                    NSRange end = [sub rangeOfString:@"\""];
-                    if (end.location != NSNotFound) {
-                        NSString *found = [sub substringToIndex:end.location];
-                        [body release];
-                        NSLog(@"[YouTubeRevive] Extracted URL: %@", found);
-                        return found;
-                    }
+            }
+            // Crude JSON "url" extraction
+            NSRange r = [body rangeOfString:@"\"url\":\"http"];
+            if (r.location != NSNotFound) {
+                NSString *sub = [body substringFromIndex:r.location + 7];
+                NSRange end = [sub rangeOfString:@"\""];
+                if (end.location != NSNotFound) {
+                    NSString *found = [sub substringToIndex:end.location];
+                    NSLog(@"[YouTubeRevive] Extracted URL: %@", found);
+                    return found;
                 }
-                [body release];
             }
         }
     }
 
-    NSLog(@"[YouTubeRevive] No progressive URL resolved for %@ (backend may be down or needs update)", videoID);
+    NSLog(@"[YouTubeRevive] No progressive URL resolved for %@", videoID);
     return nil;
 }
 
@@ -157,7 +133,6 @@ static NSURL *YRRewriteURL(NSURL *original) {
                 return newURL;
             }
         }
-        // Point at backend as last resort
         NSString *backend = YRBackendBase();
         if (backend) {
             NSString *redirect = [NSString stringWithFormat:@"%@/watch?v=%@", backend, vid];
@@ -166,12 +141,11 @@ static NSURL *YRRewriteURL(NSURL *original) {
         }
     }
 
-    // Rewrite known dead hosts
     NSString *host = [original host];
     if (host) {
         NSArray *dead = [NSArray arrayWithObjects:
-            @"gdata.youtube.com", @"www.youtube.com", @"youtube.com",
-            @"s.youtube.com", @"www.google.com", nil];
+                          @"gdata.youtube.com", @"www.youtube.com", @"youtube.com",
+                          @"s.youtube.com", @"www.google.com", nil];
         for (NSString *d in dead) {
             if ([host rangeOfString:d].location != NSNotFound) {
                 NSString *backend = YRBackendBase();
@@ -194,7 +168,7 @@ static NSURL *YRRewriteURL(NSURL *original) {
 }
 
 // ─────────────────────────────────────────────
-// Hooks (generic – refine after class-dump)
+// Hooks
 // ─────────────────────────────────────────────
 
 %hook NSURL
@@ -218,7 +192,7 @@ static NSURL *YRRewriteURL(NSURL *original) {
 + (NSData *)sendSynchronousRequest:(NSURLRequest *)request returningResponse:(NSURLResponse **)response error:(NSError **)error {
     NSURL *rewritten = YRRewriteURL([request URL]);
     if (rewritten != [request URL]) {
-        NSMutableURLRequest *m = [[request mutableCopy] autorelease];
+        NSMutableURLRequest *m = [request mutableCopy];
         [m setURL:rewritten];
         return %orig(m, response, error);
     }
@@ -228,7 +202,7 @@ static NSURL *YRRewriteURL(NSURL *original) {
 + (id)connectionWithRequest:(NSURLRequest *)request delegate:(id)delegate {
     NSURL *rewritten = YRRewriteURL([request URL]);
     if (rewritten != [request URL]) {
-        NSMutableURLRequest *m = [[request mutableCopy] autorelease];
+        NSMutableURLRequest *m = [request mutableCopy];
         [m setURL:rewritten];
         return %orig(m, delegate);
     }
@@ -238,7 +212,7 @@ static NSURL *YRRewriteURL(NSURL *original) {
 - (id)initWithRequest:(NSURLRequest *)request delegate:(id)delegate {
     NSURL *rewritten = YRRewriteURL([request URL]);
     if (rewritten != [request URL]) {
-        NSMutableURLRequest *m = [[request mutableCopy] autorelease];
+        NSMutableURLRequest *m = [request mutableCopy];
         [m setURL:rewritten];
         return %orig(m, delegate);
     }
@@ -256,7 +230,7 @@ static NSURL *YRRewriteURL(NSURL *original) {
 %ctor {
     @autoreleasepool {
         NSLog(@"[YouTubeRevive] ===== Loaded on iOS %@ =====", [[UIDevice currentDevice] systemVersion]);
-        NSLog(@"[YouTubeRevive] Backend base: %@", YRBackendBase());
-        NSLog(@"[YouTubeRevive] NSURL + NSURLConnection hooks active. Refine after class-dump for best results.");
+        NSLog(@"[YouTubeRevive] Backend: %@", YRBackendBase());
+        NSLog(@"[YouTubeRevive] NSURL + NSURLConnection hooks active.");
     }
 }
