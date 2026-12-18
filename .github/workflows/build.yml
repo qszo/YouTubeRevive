@@ -1,0 +1,40 @@
+name: Build YouTubeRevive .deb
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: brew install ldid xz || true
+
+      - name: Setup Theos
+        run: |
+          export THEOS=$HOME/theos
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+          rm -rf $THEOS
+          git clone --depth=1 --recursive https://github.com/theos/theos.git $THEOS
+          git clone --depth=1 https://github.com/theos/sdks.git $THEOS/sdks || true
+
+      - name: Build package
+        run: |
+          export THEOS=$HOME/theos
+          export PATH="$THEOS/bin:$PATH"
+          rm -rf packages
+          make package FINALPACKAGE=1 || make package FINALPACKAGE=1 ARCHS=armv7
+          ls -la packages/
+
+      - name: Upload .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTubeRevive-deb
+          path: packages/*.deb
+          if-no-files-found: error
