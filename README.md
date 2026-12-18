@@ -1,55 +1,48 @@
 # YouTubeRevive (ARMv6) – Make old YouTube actually work
 
-Functional revival of the stock YouTube.app for:
+Functional revival of the stock YouTube.app for iPhone 2G / 3G / iPod touch 1G (iOS 3.1.x).
 
-- iPhone 2G / 3G
-- iPod touch 1st gen
-- iOS 3.1.x – early 4.x
+## What it does
 
-## What this does (not a useless skeleton)
+- Hooks `NSURL` + `NSURLConnection`
+- Detects video IDs and tries to resolve progressive 360p MP4
+- Rewrites dead Google/YouTube hosts to a TubeRepair-style translation backend
+- Ships a default preferences plist
+- Logs with `[YouTubeRevive]`
 
-1. Hooks **NSURL** and **NSURLConnection** so every network request the YouTube app makes is examined.
-2. Detects video IDs and tries to resolve a **progressive 360p MP4** (the format the ancient player can play).
-3. Rewrites dead Google / YouTube API hosts to a living **TubeRepair-style translation backend**.
-4. Supports a custom backend URL via a simple preferences plist.
-5. Logs everything with the tag `[YouTubeRevive]` so you can debug on device.
+This follows the classic TubeFixer / TubeRepair approach (the only realistic path on ARMv6).
 
-This is the classic TubeFixer / TubeRepair strategy, updated and made ready for ARMv6 devices in 2026.
+## Fix for the GitHub Actions error you saw
 
-## Why not full TubeReplacer?
+`macos-14` was retired by GitHub on 2 November 2026.  
+The workflow now uses `macos-15`.
 
-TubeReplacer’s full on-device Innertube + SABR + POToken + adaptive pipeline is too heavy and uses too many modern Objective-C features for 128–256 MB ARMv6 devices running iOS 3. The translation-backend + progressive rewrite approach is the realistic way to get playable video + channels.
+## Build
 
-## Requirements
-
-- Jailbroken ARMv6 device (iOS 3.1+)
-- MobileSubstrate
-- **TLSFix** (mandatory for modern HTTPS)
-- Stock YouTube.app from iOS 3.1.3
-
-## Build the .deb
-
-### GitHub Actions
-1. Push this repo to GitHub
+1. Push to GitHub
 2. Actions → “Build YouTubeRevive .deb”
 3. Download the artifact
 
-### Local
+Or locally:
 ```bash
 export THEOS=~/theos
 make package FINALPACKAGE=1
 ```
 
-## First run
+## On device
 
-1. Install the .deb
-2. Install TLSFix + modern roots
-3. Open YouTube
-4. Check syslog for `[YouTubeRevive]` messages
+1. Install **TLSFix** (required)
+2. Install the `.deb`
+3. Make sure the original iOS 3.1.3 `YouTube.app` is present
+4. Open YouTube and check syslog
 
-### Optional config
+### Preferences
+
+The package installs a default plist at:
 
 `/var/mobile/Library/Preferences/com.legacy.youtuberevive.plist`
+
+You can edit it (or recreate it) to change the backend:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -64,15 +57,14 @@ make package FINALPACKAGE=1
 </plist>
 ```
 
-## Making it rock-solid (next work)
+## Next steps for best results
 
-1. Class-dump the YouTube binary you have and replace the generic NSURL hooks with the exact methods the app uses for playback URLs and feeds.
-2. Point `kDefaultBackend` (or the plist) at a working translation server, or improve the on-device progressive resolver.
-3. Add minimal feed / channel response rewriting so the UI shows real data.
-4. Keep allocations tiny – these phones have almost no RAM.
+1. Class-dump the YouTube binary you attached
+2. Replace the generic NSURL hooks with the exact methods the app uses for video URLs and feeds
+3. Point the backend at a working translation server (or improve the on-device progressive path)
 
 ## References
 
-- TubeFixer / TubeRepair (original redirect idea)
-- Preloading/TubeReplacer (modern client & stream knowledge)
-- TLSFix by ObscureMosquito / nfzerox
+- TubeFixer / TubeRepair
+- Preloading/TubeReplacer
+- TLSFix (ObscureMosquito / nfzerox)
