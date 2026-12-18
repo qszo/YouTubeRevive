@@ -80,8 +80,8 @@ static NSString *YRResolveProgressiveURL(NSString *videoID) {
     NSArray *paths = [NSArray arrayWithObjects:
         [NSString stringWithFormat:@"%@/getvideo/%@", backend, videoID],
         [NSString stringWithFormat:@"%@/api/getvideo?id=%@", backend, videoID],
-        [NSString stringWithFormat:@"%@/watch?v=%@", backend, videoID]
-    ];
+        [NSString stringWithFormat:@"%@/watch?v=%@", backend, videoID],
+        nil];
 
     for (NSString *tryURL in paths) {
         NSError *err = nil;
