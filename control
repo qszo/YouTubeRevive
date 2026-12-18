@@ -1,0 +1,11 @@
+Package: com.legacy.youtuberevive
+Name: YouTubeRevive (ARMv6)
+Version: 0.2.0
+Architecture: iphoneos-arm
+Description: Makes the stock YouTube app work again on ARMv6 devices (iPhone 2G/3G, iPod touch 1G). Rewrites dead API endpoints and injects progressive 360p streams. Compatible with TubeRepair-style backends. Requires TLSFix for modern HTTPS.
+Maintainer: Legacy Revival <legacy@example.com>
+Author: Legacy Revival <legacy@example.com>
+Section: Tweaks
+Depends: mobilesubstrate, firmware (>= 3.1)
+Recommends: com.obscuremosquito.tlsfix | com.nfzerox.tlsfix
+Priority: optional
