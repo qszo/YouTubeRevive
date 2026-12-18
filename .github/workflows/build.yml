@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15          # macos-14 was retired Nov 2026
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,6 +29,7 @@ jobs:
           export THEOS=$HOME/theos
           export PATH="$THEOS/bin:$PATH"
           rm -rf packages
+          # Try armv6+armv7, fall back to armv7 only if needed
           make package FINALPACKAGE=1 || make package FINALPACKAGE=1 ARCHS=armv7
           ls -la packages/
 
